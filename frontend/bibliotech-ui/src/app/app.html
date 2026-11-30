@@ -1,0 +1,91 @@
+<a class="skip-link" href="#main" (click)="$event.preventDefault(); focusMain()">Sari la conținut</a>
+
+<nav class="navbar navbar-expand-lg app-nav fixed-top" aria-label="Navigare principală" [class.scrolled]="scrolled">
+  <div class="container">
+    <a class="navbar-brand brand" routerLink="/books">
+      <span class="brand-icon"><i class="bi bi-book-half"></i></span> BiblioTech
+    </a>
+    @if (!authPage) {
+      <button class="navbar-toggler border-0" type="button" (click)="menuOpen = !menuOpen" aria-label="Meniu">
+        <i class="bi" [class]="menuOpen ? 'bi-x-lg' : 'bi-list'"></i>
+      </button>
+    }
+    <div class="collapse navbar-collapse" [class.show]="menuOpen || authPage">
+      <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+        @if (!authPage) {
+          <li class="nav-item"><a class="nav-link" routerLink="/books" routerLinkActive="active"><i class="bi bi-grid-3x3-gap"></i> Catalog</a></li>
+          <li class="nav-item"><a class="nav-link" routerLink="/categories" routerLinkActive="active"><i class="bi bi-bookmarks"></i> Categorii</a></li>
+        }
+        <li class="nav-item"><a class="nav-link" routerLink="/libraries" routerLinkActive="active"><i class="bi bi-geo-alt"></i> Biblioteci</a></li>
+        @if (auth.user && !authPage) {
+          @if (auth.isStaff) {
+            <li class="nav-item position-relative">
+              <button type="button" class="nav-link btn btn-link border-0" (click)="gestOpen = !gestOpen" [attr.aria-expanded]="gestOpen" aria-haspopup="true">
+                <i class="bi bi-sliders"></i> Gestiune @if (apptPending > 0) { <span class="badge rounded-pill text-bg-danger">{{ apptPending }}</span> } <i class="bi bi-chevron-down small"></i>
+              </button>
+              @if (gestOpen) {
+                <div class="card menu-pop p-2">
+                  <a class="nav-link" routerLink="/admin/users"><i class="bi bi-people"></i> Utilizatori</a>
+                  <a class="nav-link" routerLink="/admin/appointments"><i class="bi bi-calendar-check"></i> Programări retur @if (apptPending > 0) { <span class="badge rounded-pill text-bg-danger ms-1">{{ apptPending }}</span> }</a>
+                  <a class="nav-link" routerLink="/admin/stock"><i class="bi bi-boxes"></i> Stoc</a>
+                  @if (auth.isAdmin) {
+                    <a class="nav-link" routerLink="/admin/books"><i class="bi bi-journal-plus"></i> Cărți</a>
+                    <a class="nav-link" routerLink="/admin/categories"><i class="bi bi-tags"></i> Categorii (gestiune)</a>
+                    <a class="nav-link" routerLink="/admin/libraries"><i class="bi bi-building"></i> Rețea de biblioteci</a>
+                  }
+                </div>
+              }
+            </li>
+            <li class="nav-item"><a class="nav-link" routerLink="/admin/loans" routerLinkActive="active"><i class="bi bi-arrow-left-right"></i> Împrumuturi</a></li>
+            <li class="nav-item"><a class="nav-link" routerLink="/admin/requests" routerLinkActive="active"><i class="bi bi-inbox"></i> Cereri
+              @if ((admin.pendingCount$ | async) ?? 0; as n) { <span class="badge rounded-pill text-bg-danger ms-1">{{ n }}</span> }</a></li>
+          } @else {
+            <li class="nav-item"><a class="nav-link" routerLink="/dashboard" routerLinkActive="active"><i class="bi bi-speedometer2"></i> Dashboard</a></li>
+            <li class="nav-item"><a class="nav-link" routerLink="/my-loans" routerLinkActive="active"><i class="bi bi-bookmark-heart"></i> Împrumuturile mele</a></li>
+            <li class="nav-item"><a class="nav-link" routerLink="/sheets" routerLinkActive="active"><i class="bi bi-journal-text"></i> Fișe de lectură</a></li>
+          }
+        }
+      </ul>
+      <div class="d-flex align-items-center gap-2" [class.ms-auto]="authPage">
+        @if (!authPage) {
+        <div class="position-relative">
+          <button class="btn btn-icon" (click)="paletteOpen = !paletteOpen" aria-label="Culoare de accent" [attr.aria-expanded]="paletteOpen"><i class="bi bi-palette"></i></button>
+          @if (paletteOpen) {
+            <div class="card palette-pop p-3">
+              <div class="fw-semibold small mb-2">Culoare de accent</div>
+              <app-accent-picker></app-accent-picker>
+            </div>
+          }
+        </div>
+        }
+        <button class="btn btn-icon" (click)="theme.toggle()" [attr.aria-label]="theme.dark ? 'Mod luminos' : 'Mod întunecat'">
+          <i class="bi" [class]="theme.dark ? 'bi-sun-fill' : 'bi-moon-stars-fill'"></i>
+        </button>
+        @if (!authPage) {
+          @if (auth.user) {
+            @if (auth.user.role === 'LIBRARIAN' && auth.user.libraryName) {
+              <span class="badge rounded-pill text-bg-secondary d-none d-lg-inline" title="Biblioteca ta"><i class="bi bi-building"></i> {{ auth.user.libraryName }}</span>
+            } @else if (auth.user.role === 'USER' && auth.user.homeLibraryName) {
+              <a class="badge rounded-pill text-bg-secondary text-decoration-none d-none d-lg-inline" routerLink="/libraries" title="Biblioteca ta (cea mai apropiată)"><i class="bi bi-geo-alt"></i> {{ auth.user.homeLibraryName }}</a>
+            }
+            <a class="btn btn-soft" routerLink="/profile"><i class="bi bi-person-circle"></i> {{ auth.user.firstName }}</a>
+            <button class="btn btn-icon" (click)="logout()" aria-label="Ieșire"><i class="bi bi-box-arrow-right"></i></button>
+          } @else {
+            <a class="btn btn-soft" routerLink="/login">Autentificare</a>
+            <a class="btn btn-gradient" routerLink="/register">Cont nou</a>
+          }
+        }
+      </div>
+    </div>
+  </div>
+</nav>
+
+<main id="main" tabindex="-1" class="container page-wrap">
+  <router-outlet />
+</main>
+
+<footer class="app-footer text-center small">
+  Developed with ❤️ by PMT 2026
+</footer>
+
+<app-toast-container />

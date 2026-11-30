@@ -1,0 +1,12 @@
+target
+frontend
+.git
+.idea
+config
+.env
+*.md
+backups
+.env.*
+docker-compose*.yml
+scripts
+docs

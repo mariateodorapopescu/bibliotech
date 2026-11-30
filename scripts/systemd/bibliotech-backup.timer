@@ -1,0 +1,11 @@
+[Unit]
+Description=Backup zilnic BiblioTech
+
+[Timer]
+OnCalendar=*-*-* 03:00:00
+# daca serverul era oprit la 03:00, ruleaza backup-ul la pornire
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

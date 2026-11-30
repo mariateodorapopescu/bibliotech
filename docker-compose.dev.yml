@@ -1,0 +1,42 @@
+# Servicii pentru DEZVOLTARE LOCALA: aplicatia (backend + frontend) ruleaza pe masina ta, baza si Redis in Docker.
+#   docker compose -f docker-compose.dev.yml up -d
+#   ./mvnw spring-boot:run -Predis          (se conecteaza la valorile implicite din application.properties)
+# Oprire: docker compose -f docker-compose.dev.yml down        (datele raman in volum)
+# Baza curata:  docker compose -f docker-compose.dev.yml down -v   (sterge volumul; Flyway recreeaza schema la urmatoarea pornire)
+# MySQL e publicat pe 127.0.0.1:3307 (nu 3306), ca sa nu se bata cu un MySQL instalat local. Porturile sunt legate DOAR de 127.0.0.1. Daca ai MySQL/Redis instalate cu Homebrew, opreste-le inainte:
+#   brew services stop mysql ; brew services stop redis
+# Parolele de mai jos sunt doar pentru acest mediu local. In productie se folosesc docker-compose.yml si .env.
+name: bibliotech-dev
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: bibliotech
+      MYSQL_USER: bibliotech
+      MYSQL_PASSWORD: bibliotech-dev
+      MYSQL_ROOT_PASSWORD: dev-root-only
+      TZ: Europe/Bucharest
+    ports:
+      - "127.0.0.1:3307:3306"
+    volumes:
+      - dev_db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
+volumes:
+  dev_db_data:

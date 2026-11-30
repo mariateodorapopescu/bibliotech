@@ -1,0 +1,13 @@
+# Caddy: HTTPS automat (Let's Encrypt) in fata nginx-ului din containerul "frontend".
+# Variabilele vin din .env prin docker-compose.yml: DOMAIN (ex. biblioteca.exemplu.ro) si ACME_EMAIL.
+{
+	email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	# Caddy suprascrie X-Forwarded-For cu adresa reala a clientului (nu are incredere in antetul trimis de client),
+	# iar nginx il citeste cu real_ip. HTTP -> HTTPS se face automat.
+	reverse_proxy frontend:80
+}

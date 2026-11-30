@@ -1,0 +1,15 @@
+# Backup MySQL BiblioTech. Instalare (pe server, ca root):
+#   cp scripts/systemd/bibliotech-backup.* /etc/systemd/system/
+#   editeaza WorkingDirectory / ExecStart (calea proiectului si discul de backup)
+#   systemctl daemon-reload && systemctl enable --now bibliotech-backup.timer
+# Test manual: systemctl start bibliotech-backup.service && journalctl -u bibliotech-backup -n 20
+[Unit]
+Description=Backup MySQL BiblioTech
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/bibliotech
+# argumente: director de backup (PE ALT DISC FIZIC decat datele Docker) si zile de retinere
+ExecStart=/opt/bibliotech/scripts/backup-db.sh /mnt/backup/bibliotech 14

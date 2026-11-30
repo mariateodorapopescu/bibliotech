@@ -1,0 +1,153 @@
+# Pornire: cp .env.example .env  (completeaza parolele)  apoi:  docker compose up -d --build
+# Aplicatia: http://localhost  (pune TLS in fata, vezi docs/PRODUCTIE.md; cookie-ul Secure cere HTTPS)
+# rotirea log-urilor: fara limita, jurnalele Docker umplu discul
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    logging: *logging
+    command: ["--innodb-buffer-pool-size=1G"]   # implicit 128 MB; pe HDD un buffer mai mare reduce mult citirile de pe disc
+    deploy:
+      resources:
+        limits:
+          memory: 2g
+    environment:
+      MYSQL_DATABASE: bibliotech
+      MYSQL_USER: ${DB_USER}
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      TZ: Europe/Bucharest
+    volumes:
+      - db_data:/var/lib/mysql
+      # schema: o creeaza/actualizeaza Flyway la pornirea backend-ului (src/main/resources/db/migration)
+      # DB_USER are drepturi doar pe schema "bibliotech", nu global
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    # baza nu se publica in afara retelei Docker
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+    # sesiunile utilizatorilor + contoarele limitatorului; parola obligatorie, fara persistenta pe disc (sesiunile pot fi pierdute)
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD}", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a $$REDIS_PASSWORD ping | grep PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+
+  # Magazie de obiecte compatibila S3 (inlocuieste MinIO, ale carui imagini publice au fost retrase in 2025-2026).
+  # SeaweedFS ruleaza intr-un singur container; portul 8333 NU se publica (doar reteaua interna).
+  s3:
+    image: chrislusf/seaweedfs
+    restart: unless-stopped
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 768m
+    command: ["weed", "server", "-s3", "-dir=/data", "-s3.port=8333"]
+    volumes:
+      - s3_data:/data
+
+  backend:
+    build: .
+    restart: unless-stopped
+    logging: *logging
+    # doua instante: sesiunile sunt in Redis, deci nu conteaza pe care ajunge cererea (pornire cu mai multe: --scale backend=3)
+    deploy:
+      replicas: 2
+      resources:
+        limits:
+          memory: 1536m
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      s3:
+        condition: service_started
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      REDIS_HOST: redis
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      STORAGE_TYPE: s3
+      S3_ENDPOINT: http://s3:8333
+      S3_BUCKET: bibliotech
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-bibliotech}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-bibliotech}
+      STORAGE_MIGRATE: ${STORAGE_MIGRATE:-false}
+      DB_URL: jdbc:mysql://db:3306/bibliotech?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Europe/Bucharest&rewriteBatchedStatements=true
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_POOL: ${DB_POOL:-30}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      CORS_ORIGIN: ${PUBLIC_URL}
+      MAIL_HOST: ${MAIL_HOST:-smtp.gmail.com}
+      MAIL_PORT: ${MAIL_PORT:-465}
+      MAIL_USERNAME: ${MAIL_USERNAME}
+      MAIL_PASSWORD: ${MAIL_PASSWORD}
+      MAIL_FROM: ${MAIL_FROM}
+    # portul 8080 nu se publica: doar nginx ajunge la backend
+
+  frontend:
+    build: ./frontend/bibliotech-ui
+    restart: unless-stopped
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 128m
+    depends_on:
+      - backend
+    # nu se publica in exterior: doar proxy-ul (Caddy) ajunge la nginx
+    expose:
+      - "80"
+
+  # Proxy HTTPS: obtine si reinnoieste singur certificatul Let's Encrypt pentru DOMAIN (porturile 80 si 443 trebuie sa fie accesibile din internet).
+  # Pentru un test local fara domeniu: DOMAIN=localhost (Caddy foloseste atunci un certificat propriu, nesemnat de o autoritate publica).
+  proxy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      - frontend
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"   # HTTP/3
+    environment:
+      DOMAIN: ${DOMAIN:?completeaza DOMAIN in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?completeaza ACME_EMAIL in .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data        # certificatele: pastrate intre reporniri, altfel se depasesc limitele Let's Encrypt
+      - caddy_config:/config
+    deploy:
+      resources:
+        limits:
+          memory: 128m
+
+volumes:
+  caddy_data:
+  caddy_config:
+  db_data:
+  s3_data:
